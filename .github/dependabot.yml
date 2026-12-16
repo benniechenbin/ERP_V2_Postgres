@@ -5,6 +5,7 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 5
     labels:
       - "dependencies"
       - "github-actions"
@@ -14,11 +15,13 @@ updates:
           - "*"
 
   - package-ecosystem: "uv"
-    directories:
-      - "/"
+    directory: "/"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "python"
     groups:
       python-dev-tools:
         patterns:
@@ -34,4 +37,12 @@ updates:
   - package-ecosystem: "pre-commit"
     directory: "/"
     schedule:
-      interval: "daily"
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "pre-commit"
+    groups:
+      all-pre-commit:
+        patterns:
+          - "*"

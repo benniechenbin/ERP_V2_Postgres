@@ -18,10 +18,21 @@ REQUIRED_DOCS = [
     "pyproject.toml",
 ]
 
+DOC_STATUS_ENUMS: dict[str, set[str]] = {
+    "adr": {"Proposed", "Accepted", "Deprecated", "Superseded"},
+    "rfc": {"Proposed", "Accepted", "Superseded", "Rejected"},
+    "prd": {"Draft", "Review", "Accepted", "In Progress", "Released"},
+}
 
-def check_version() -> bool:
+STATUS_LINE_RE = re.compile(
+    r"^\s*(?:[-*]\s*)?(?:\*\*)?状态[：:](?:\*\*)?\s*([A-Za-z][A-Za-z ]*?)\s*$",
+    re.MULTILINE,
+)
+
+
+def check_version(root_dir: Path = ROOT_DIR) -> bool:
     """Validate project version consistency in pyproject.toml."""
-    pyproject_path = ROOT_DIR / "pyproject.toml"
+    pyproject_path = root_dir / "pyproject.toml"
     if not pyproject_path.exists():
         print("❌ Error: pyproject.toml not found.", file=sys.stderr)
         return False
@@ -42,16 +53,50 @@ def check_version() -> bool:
     return True
 
 
-def check_docs() -> bool:
-    """Validate existence of mandatory governance documentation files."""
+def check_governance_doc_statuses(root_dir: Path = ROOT_DIR) -> list[str]:
+    """Validate status metadata headers for ADR/RFC/PRD markdown documents."""
+    errors: list[str] = []
+    docs_dir = root_dir / "docs"
+    if not docs_dir.exists():
+        return errors
+
+    for doc_type, allowed_statuses in DOC_STATUS_ENUMS.items():
+        type_dir = docs_dir / doc_type
+        if not type_dir.exists():
+            continue
+        for md_file in sorted(type_dir.glob("*.md")):
+            if md_file.name.lower() == "readme.md":
+                continue
+            header = "\n".join(md_file.read_text(encoding="utf-8").splitlines()[:20])
+            match = STATUS_LINE_RE.search(header)
+            rel_path = md_file.relative_to(root_dir).as_posix()
+            if not match:
+                errors.append(f"{rel_path}: missing '状态：...' metadata header in first 20 lines")
+                continue
+            status = match.group(1).strip()
+            if status not in allowed_statuses:
+                allowed = ", ".join(sorted(allowed_statuses))
+                errors.append(f"{rel_path}: invalid {doc_type.upper()} status '{status}' (allowed: {allowed})")
+
+    return errors
+
+
+def check_docs(root_dir: Path = ROOT_DIR) -> bool:
+    """Validate existence of mandatory governance docs and ADR/RFC/PRD status headers."""
     missing = []
     for doc in REQUIRED_DOCS:
-        doc_path = ROOT_DIR / doc
+        doc_path = root_dir / doc
         if not doc_path.exists() or doc_path.stat().st_size == 0:
             missing.append(doc)
 
     if missing:
         print(f"❌ Error: missing or empty required docs: {', '.join(missing)}", file=sys.stderr)
+        return False
+
+    status_errors = check_governance_doc_statuses(root_dir)
+    if status_errors:
+        for err in status_errors:
+            print(f"❌ Error: {err}", file=sys.stderr)
         return False
 
     print(f"✅ Docs check passed: all {len(REQUIRED_DOCS)} mandatory governance documents exist.")
